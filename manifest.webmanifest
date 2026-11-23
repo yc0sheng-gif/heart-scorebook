@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "拱豬／紅心大戰雙用計分簿",
-  "short_name": "雙用計分簿",
-  "description": "拱豬與紅心大戰雙用記分簿",
+  "name": "六種遊戲共用計分簿",
+  "short_name": "六用計分簿",
+  "description": "拱豬、紅心大戰、Rummikub、UNO、格格不入及矮人礦工計分簿",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
