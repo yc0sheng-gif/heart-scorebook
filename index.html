@@ -39,6 +39,7 @@ function saveSharedNotes(n){localStorage.setItem(SHARED_NOTES_KEY,JSON.stringify
 function refreshLastPlayedLabel(){let id=localStorage.getItem(LAST_GAME_KEY),label=id&&BOOKS[id]?`最後遊玩的遊戲：${BOOKS[id].title}`:'尚未遊玩任何遊戲。';document.getElementById('lastPlayedLabel').textContent=label;document.getElementById('noteLastPlayed').textContent=label}
 function saveDB(){localStorage.setItem(KEY,JSON.stringify(db));renderAll()}function uid(){return'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function fmt(n){n=Number(n)||0;return(n>0?'+':'')+n}function cls(n){return n>0?'positive':n<0?'negative':'zero'}function name(id){return NAMES[IDS.indexOf(id)]||'未知玩家'}function active(){return db.matches.find(m=>m.id===db.active&&!m.finished)}function tab(id){document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('active',e.id===id));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('primary',b.dataset.tab===id))}document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab));function totals(m){let t=Object.fromEntries(IDS.map(id=>[id,0]));m.rounds.forEach(r=>IDS.forEach(id=>t[id]+=Number(r.scores?.[id]||0)));return t}
 function goalPlayer(t){return IDS.find(id=>{let v=t[id];if(currentBook==='pig')return v>1000||v<=-1000;if(currentBook==='heart')return v<=-100;if(['rummikub','uno','gege'].includes(currentBook))return v<=-500;if(currentBook==='dwarf')return v>=100;return false})}
+function matchWinners(t){const high=Math.max(...IDS.map(id=>Number(t[id])||0));return IDS.filter(id=>(Number(t[id])||0)===high)}
 function goalDescription(book=currentBook){if(book==='pig')return'任一玩家累計超過 +1000 或達到 -1000';if(book==='heart')return'任一玩家累計達到 -100';if(['rummikub','uno','gege'].includes(book))return'任一玩家累計達到 -500（最輸）';if(book==='dwarf')return'任一玩家累計達到 +100（最贏）';return''}
 function exchangeForRound(n){return['左方','右方','對家','不換'][(n-1)%4]}
 function shortDateTime(value){return new Intl.DateTimeFormat('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(value))}function jumpTo(id){tab('play');setTimeout(()=>{const e=document.getElementById(id);if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},0)}
@@ -51,8 +52,8 @@ function renderMatch(){
  document.getElementById('cancelEdit').hidden=currentEdit===null;document.getElementById('saveRound').textContent=currentEdit===null?'儲存本局':'確定修改';
  if(!m.finished&&currentEdit===null)setTimeout(()=>{const first=document.querySelector('#scoreInputs .score');if(first){first.focus({preventScroll:true});showKeypad(first)}},0);
  let t=totals(m);document.getElementById('totals').innerHTML=`<div class="game-goal">遊戲目標：${goalDescription()}</div><table class="score-table totals-table"><tr><th>玩家</th><th>本場累計</th></tr>${IDS.map(id=>`<tr><td>${name(id)}</td><td class="${cls(t[id])}">${fmt(t[id])}</td></tr>`).join('')}</table>`;
- let achiever=goalPlayer(t),goalLine='';
- if(m.finished)goalLine=`<div class="notice"><span>本場目標達成</span><strong>恭喜${achiever?name(achiever):''}成為本場遊戲贏家</strong><div>${achiever?`本場累計 ${fmt(t[achiever])}`:''}</div><div class="actions"><button class="primary" onclick="newMatch()">開啟新場</button></div></div>`;
+ let winners=matchWinners(t),goalLine='';
+ if(m.finished)goalLine=`<div class="notice"><span>本場目標達成</span><strong>${winners.map(id=>`恭喜${name(id)}成為本場遊戲贏家`).join('；')}</strong><div>最高分 ${fmt(t[winners[0]])}</div><div class="actions"><button class="primary" onclick="newMatch()">開啟新場</button></div></div>`;
  document.getElementById('goalNotice').innerHTML=goalLine;
  document.getElementById('roundList').innerHTML=`<table class="score-table round-table"><thead><tr><th>局數</th>${IDS.map(id=>`<th>${name(id)}</th>`).join('')}<th>編輯</th></tr></thead><tbody><tr class="round-total-row"><th>累計</th>${IDS.map(id=>`<td class="${cls(t[id])}">${fmt(t[id])}</td>`).join('')}<td></td></tr>${m.rounds.map((r,i)=>({r,i})).reverse().map(({r,i})=>`<tr><td>${i+1}</td>${IDS.map(id=>`<td class="${cls(r.scores[id])}">${fmt(r.scores[id])}</td>`).join('')}<td><button class="pencil" aria-label="編輯第 ${i+1} 局" onclick="editRound(${i})">✏️</button></td></tr>`).join('')}</tbody></table>${m.rounds.length?'':'<p class="muted">尚未登錄任何局數。</p>'}`;
 }
@@ -71,20 +72,21 @@ function playCrowdCheer(delay=0){
   setTimeout(()=>ctx.close(),Math.ceil((delay+3.3)*1000));
  }catch(e){}
 }
-function playWinnerCelebration(playerId){
+function playWinnerCelebration(playerIds){
+ if(!playerIds.length)return;
  let saidIt=false;
- try{if('speechSynthesis'in window&&'SpeechSynthesisUtterance'in window){window.speechSynthesis.cancel();const voice=new SpeechSynthesisUtterance(`恭喜${name(playerId)}成為本場遊戲贏家`),voices=window.speechSynthesis.getVoices(),zh=voices.filter(v=>/^zh/i.test(v.lang)),female=zh.find(v=>/female|hsiao.?chen|ting.?ting|mei.?jia|meijia|sin.?ji|hsiao.?yu|xiaoyu|ya.?ting/i.test(v.name));voice.lang='zh-TW';voice.voice=female||zh.find(v=>/^zh-TW/i.test(v.lang))||null;voice.rate=.94;voice.pitch=female?1.08:1.24;voice.volume=1;window.speechSynthesis.speak(voice);saidIt=true}}catch(e){}
- playCrowdCheer(saidIt?2.8:0);
+ try{if('speechSynthesis'in window&&'SpeechSynthesisUtterance'in window){window.speechSynthesis.cancel();const spoken=playerIds.map(id=>`恭喜${name(id)}成為本場遊戲贏家`).join('。'),voice=new SpeechSynthesisUtterance(spoken),voices=window.speechSynthesis.getVoices(),zh=voices.filter(v=>/^zh/i.test(v.lang)),female=zh.find(v=>/female|hsiao.?chen|ting.?ting|mei.?jia|meijia|sin.?ji|hsiao.?yu|xiaoyu|ya.?ting/i.test(v.name));voice.lang='zh-TW';voice.voice=female||zh.find(v=>/^zh-TW/i.test(v.lang))||null;voice.rate=.94;voice.pitch=female?1.08:1.24;voice.volume=1;window.speechSynthesis.speak(voice);saidIt=true}}catch(e){}
+ playCrowdCheer(saidIt?Math.max(3.2,playerIds.length*2.4):0);
 }
 function playReviewChime(){try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){const ctx=new AC(),notes=[659.25,830.61,987.77];notes.forEach((hz,i)=>{let osc=ctx.createOscillator(),gain=ctx.createGain(),start=ctx.currentTime+i*.19;osc.type='sine';osc.frequency.value=hz;gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(.11,start+.035);gain.gain.exponentialRampToValueAtTime(.0001,start+.38);osc.connect(gain);gain.connect(ctx.destination);osc.start(start);osc.stop(start+.4)});setTimeout(()=>ctx.close(),1200)}}catch(e){}try{if('speechSynthesis'in window&&'SpeechSynthesisUtterance'in window){window.speechSynthesis.cancel();const voice=new SpeechSynthesisUtterance('數值有誤請覆核');voice.lang='zh-TW';voice.rate=.92;voice.pitch=1;voice.volume=1;window.speechSynthesis.speak(voice)}}catch(e){}}
 function saveScores(scores){
  let m=active();if(!m)return;
  if(currentEdit!==null){m.rounds[currentEdit]={...m.rounds[currentEdit],scores};currentEdit=null}
  else m.rounds.push({scores,date:new Date().toISOString()});
- let t=totals(m),winner=goalPlayer(t);
- if(winner){m.finished=true;m.endDate=new Date().toISOString();db.active=null;currentEdit=null}
+ let t=totals(m),targetReached=goalPlayer(t);
+ if(targetReached){m.finished=true;m.endDate=new Date().toISOString();db.active=null;currentEdit=null}
  saveDB();
- if(winner)playWinnerCelebration(winner);
+ if(targetReached)playWinnerCelebration(matchWinners(t));
 }
 const PIG_CARDS=[-50,-40,-30,-20,-10,-9,-8,-7,-6,-5,-10,-3,-2,100,-100,0],PIG_ALL=(1<<PIG_CARDS.length)-1,PIG_HEARTS=(1<<13)-1,PIG_CLUB=1<<15;
 function pigMaskScore(mask,mode,winner,player){
